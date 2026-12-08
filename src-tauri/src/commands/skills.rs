@@ -200,6 +200,12 @@ pub struct InstallLocalResult {
 }
 
 #[derive(Debug, Serialize)]
+pub struct CreateSkillResult {
+    pub skill_id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
 pub struct ManagedSkillDto {
     pub id: String,
     pub name: String,
@@ -1329,6 +1335,202 @@ fn log_reimport_outcome(
         }
     }
     store.log_audit(draft);
+}
+
+fn format_yaml_scalar(value: &str) -> String {
+    let lower = value.to_ascii_lowercase();
+    let is_bool_or_null = matches!(
+        lower.as_str(),
+        "true" | "false" | "null" | "yes" | "no" | "on" | "off" | "y" | "n" | "~"
+    );
+    let is_numeric = value.parse::<f64>().is_ok()
+        || lower.starts_with("0x")
+        || lower.starts_with("0o")
+        || lower.starts_with("0b")
+        || matches!(lower.as_str(), ".inf" | "+.inf" | "-.inf" | ".nan");
+    let starts_with_indicator = value.chars().next().is_some_and(|c| {
+        matches!(
+            c,
+            '-' | '?' | ':' | ',' | '[' | ']' | '{' | '}' | '#' | '&' | '*' | '!' | '|' | '>'
+                | '\'' | '"' | '%' | '@' | '`'
+        )
+    });
+    let needs_quoting = value.is_empty()
+        || value.trim() != value
+        || value.chars().any(char::is_control)
+        || starts_with_indicator
+        || value.contains(": ")
+        || value.ends_with(':')
+        || value.contains(" #")
+        || value.contains("\t#")
+        || value.starts_with("---")
+        || value.starts_with("...")
+        || is_bool_or_null
+        || is_numeric;
+
+    if !needs_quoting {
+        return value.to_string();
+    }
+
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\0' => out.push_str("\\0"),
+            c if (c as u32) < 0x20 || (c as u32) == 0x7f => {
+                out.push_str(&format!("\\x{:02x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn render_initial_skill_md(name: &str, description: Option<&str>) -> String {
+    let mut doc = format!("---\nname: {}\n", format_yaml_scalar(name));
+    if let Some(desc) = description.map(str::trim).filter(|s| !s.is_empty()) {
+        doc.push_str(&format!("description: {}\n", format_yaml_scalar(desc)));
+    }
+    doc.push_str(&format!("---\n\n# {name}\n\n"));
+    doc
+}
+
+fn validate_new_skill_name(raw: &str) -> Result<(String, String), AppError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::invalid_input("Skill name cannot be empty"));
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err(AppError::invalid_input(
+            "Skill name contains invalid characters",
+        ));
+    }
+    if trimmed.starts_with('.') {
+        return Err(AppError::invalid_input(
+            "Skill name cannot start with a dot",
+        ));
+    }
+    if trimmed.contains('/') || trimmed.contains('\\') {
+        return Err(AppError::invalid_input(
+            "Skill name cannot contain path separators",
+        ));
+    }
+    let dir_name = skill_metadata::sanitize_skill_name(trimmed)
+        .filter(|name| !name.starts_with('.') && skill_metadata::is_portable_dir_name(name))
+        .ok_or_else(|| AppError::invalid_input(format!("Invalid skill name: '{trimmed}'")))?;
+    Ok((trimmed.to_string(), dir_name))
+}
+
+/// Create a brand-new skill in the central library with a scaffolded `SKILL.md`.
+pub fn create_skill_internal(
+    store: &SkillStore,
+    name: &str,
+    description: Option<&str>,
+) -> Result<CreateSkillResult, AppError> {
+    let outcome = (|| -> Result<(String, String), AppError> {
+        let (trimmed_name, dir_name) = validate_new_skill_name(name)?;
+        let trimmed_desc = description.map(str::trim).filter(|s| !s.is_empty());
+
+        let _lock = RepoLock::acquire_foreground("create skill").map_err(AppError::db)?;
+
+        let skills_dir = central_repo::skills_dir();
+        std::fs::create_dir_all(&skills_dir).map_err(AppError::io)?;
+
+        let existing_skills = store.get_all_skills().map_err(AppError::db)?;
+        if existing_skills
+            .iter()
+            .any(|skill| skill.name.eq_ignore_ascii_case(&trimmed_name))
+        {
+            return Err(AppError::invalid_input(format!(
+                "A skill named '{trimmed_name}' already exists"
+            )));
+        }
+
+        let skill_dir = skills_dir.join(&dir_name);
+        let dir_collision = skill_dir.exists()
+            || std::fs::read_dir(&skills_dir)
+                .map_err(AppError::io)?
+                .flatten()
+                .any(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case(&dir_name)
+                });
+        if dir_collision {
+            return Err(AppError::invalid_input(format!(
+                "A skill folder named '{dir_name}' already exists"
+            )));
+        }
+
+        crate::core::file_watcher::mute_self_writes(&skill_dir);
+        std::fs::create_dir(&skill_dir).map_err(AppError::io)?;
+
+        let content = render_initial_skill_md(&trimmed_name, trimmed_desc);
+        let write_and_store = (|| -> Result<String, AppError> {
+            std::fs::write(skill_dir.join("SKILL.md"), content).map_err(AppError::io)?;
+            let content_hash =
+                crate::core::content_hash::hash_directory(&skill_dir).map_err(AppError::io)?;
+            let parsed = skill_metadata::parse_skill_md(&skill_dir);
+            let result = installer::InstallResult {
+                name: parsed.name.unwrap_or_else(|| trimmed_name.clone()),
+                description: parsed.description,
+                central_path: skill_dir.clone(),
+                content_hash,
+            };
+            let metadata = InstallSourceMetadata {
+                source_type: "local".to_string(),
+                source_ref: None,
+                source_ref_resolved: None,
+                source_subpath: None,
+                source_branch: None,
+                source_revision: None,
+                remote_revision: None,
+                update_status: "local_only".to_string(),
+            };
+            store_installed_skill_unlocked(store, &result, &metadata, None)
+        })();
+
+        match write_and_store {
+            Ok(skill_id) => {
+                crate::core::auto_backup::notify_central_change();
+                Ok((skill_id, trimmed_name))
+            }
+            Err(err) => {
+                let _ = std::fs::remove_dir_all(&skill_dir);
+                Err(err)
+            }
+        }
+    })();
+
+    let draft = match &outcome {
+        Ok((id, skill_name)) => AuditDraft::new("create")
+            .skill(id.clone(), skill_name.clone())
+            .ok(),
+        Err(err) => AuditDraft::new("create").fail(err.to_string()),
+    };
+    store.log_audit(draft);
+
+    outcome.map(|(skill_id, name)| CreateSkillResult { skill_id, name })
+}
+
+#[tauri::command]
+pub async fn create_skill(
+    name: String,
+    description: Option<String>,
+    store: State<'_, Arc<SkillStore>>,
+) -> Result<CreateSkillResult, AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        create_skill_internal(&store, &name, description.as_deref())
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -5988,5 +6190,114 @@ mod tests {
             assert!(outcome.is_saved());
         }
         assert_eq!(read_skill_file_in(&dir, "SKILL.md").unwrap().text, Some(second));
+    }
+
+    #[test]
+    fn create_skill_scaffolds_files_metadata_and_supports_editing() {
+        let repo = test_repo();
+        let created = create_skill_internal(
+            &repo.store,
+            "my-new-skill",
+            Some("Draft pull requests cleanly"),
+        )
+        .unwrap();
+
+        assert_eq!(created.name, "my-new-skill");
+        let record = repo
+            .store
+            .get_skill_by_id(&created.skill_id)
+            .unwrap()
+            .expect("created skill should be stored");
+        assert_eq!(record.name, "my-new-skill");
+        assert_eq!(
+            record.description.as_deref(),
+            Some("Draft pull requests cleanly")
+        );
+        assert_eq!(record.source_type, "local");
+        assert_eq!(record.source_ref, None);
+        assert_eq!(record.update_status, "local_only");
+
+        let dir = PathBuf::from(&record.central_path);
+        assert!(dir.is_dir());
+        assert!(dir.join("SKILL.md").is_file());
+        let (filename, doc) = read_skill_document_from_dir(&dir).unwrap();
+        assert_eq!(filename, "SKILL.md");
+        assert!(doc.contains("name: my-new-skill\n"));
+        assert!(doc.contains("description: Draft pull requests cleanly\n"));
+        assert!(doc.contains("# my-new-skill\n"));
+
+        let edited = format!("{doc}Write concise summaries.\n");
+        let save = write_skill_file_by_id(
+            &repo.store,
+            &created.skill_id,
+            "SKILL.md",
+            &doc,
+            &edited,
+        )
+        .unwrap();
+        assert!(save.is_saved());
+        assert_eq!(
+            read_skill_file_in(&dir, "SKILL.md").unwrap().text.as_deref(),
+            Some(edited.as_str())
+        );
+    }
+
+    #[test]
+    fn create_skill_without_description_omits_description_field() {
+        let repo = test_repo();
+        let created = create_skill_internal(&repo.store, "blank-skill", Some("   ")).unwrap();
+
+        let record = repo
+            .store
+            .get_skill_by_id(&created.skill_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(record.description, None);
+        let (_, doc) = read_skill_document_from_dir(Path::new(&record.central_path)).unwrap();
+        assert!(!doc.contains("description:"));
+    }
+
+    #[test]
+    fn create_skill_quotes_yaml_special_characters_cleanly() {
+        let repo = test_repo();
+        let created = create_skill_internal(
+            &repo.store,
+            "Review: PRs",
+            Some("Use when: checking \"diffs\" # important"),
+        )
+        .unwrap();
+
+        let record = repo
+            .store
+            .get_skill_by_id(&created.skill_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(record.name, "Review: PRs");
+        assert_eq!(
+            record.description.as_deref(),
+            Some("Use when: checking \"diffs\" # important")
+        );
+        let parsed = skill_metadata::parse_skill_md(Path::new(&record.central_path));
+        assert_eq!(parsed.name.as_deref(), Some("Review: PRs"));
+        assert_eq!(
+            parsed.description.as_deref(),
+            Some("Use when: checking \"diffs\" # important")
+        );
+    }
+
+    #[test]
+    fn create_skill_rejects_invalid_and_duplicate_names() {
+        let repo = test_repo();
+
+        for bad in ["", "   ", ".hidden", "../escape", "nested/skill", "a\\b", "bad\nname"] {
+            assert!(
+                create_skill_internal(&repo.store, bad, None).is_err(),
+                "expected error for '{bad}'"
+            );
+        }
+
+        create_skill_internal(&repo.store, "unique-skill", None).unwrap();
+        assert!(create_skill_internal(&repo.store, "unique-skill", None).is_err());
+        assert!(create_skill_internal(&repo.store, "Unique-Skill", None).is_err());
     }
 }

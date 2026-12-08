@@ -65,6 +65,7 @@
     "presets": "Preset",
     "projects": "项目",
     "actions": "操作",
+    "newSkill": "新建 Skill",
     "scanImport": "扫描并导入本地技能",
     "hints": {
       "navigate": "选择",
@@ -80,6 +81,7 @@
     "connectedAgents": "已接入 Agent",
     "synced": "已同步",
     "notSynced": "未同步",
+    "createSkill": "新建 Skill",
     "scanImport": "扫描本地 Skills 导入",
     "installNew": "安装新 Skills",
     "recentActivity": "近期动态"
@@ -270,7 +272,7 @@
     "deleted": "已删除",
     "viewDoc": "查看文档",
     "noSkills": "没有可显示的 Skills",
-    "addFirst": "点击“安装 Skills”开始添加到中央仓库",
+    "addFirst": "从零新建 Skill，或从安装页添加 Skills 到中央仓库",
     "noMatch": "没有符合当前搜索或筛选条件的 Skills",
     "clearFilters": "清除筛选",
     "noPreset": "当前还没有可用 Preset",
@@ -524,6 +526,22 @@
     "browseMarket": "浏览榜单",
     "localInstall": "本地安装",
     "gitInstall": "Git 安装",
+    "createTab": "新建 Skill",
+    "create": {
+      "title": "从零创建 Skill",
+      "description": "在中央技能库中创建包含 SKILL.md 的文件夹，并直接在编辑器中打开。",
+      "nameLabel": "Skill 名称",
+      "namePlaceholder": "例如 code-review",
+      "descriptionLabel": "描述（可选）",
+      "descriptionPlaceholder": "简要说明 Agent 应该在什么场景下使用此 Skill...",
+      "submit": "创建并打开编辑器",
+      "created": "已创建 \"{{name}}\"",
+      "errors": {
+        "leadingDot": "Skill 名称不能以点号开头。",
+        "separator": "Skill 名称不能包含 / 或 \\。",
+        "duplicate": "已存在同名的 Skill。"
+      }
+    },
     "hot": "热门",
     "trending": "趋势",
     "all": "全部",

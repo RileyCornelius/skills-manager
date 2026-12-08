@@ -279,8 +279,19 @@ export interface InstallLocalResult {
   name: string;
 }
 
+export interface CreateSkillResult {
+  skill_id: string;
+  name: string;
+}
+
 export const deleteManagedSkills = (skillIds: string[]) =>
   invoke<BatchDeleteSkillsResult>("delete_managed_skills", { skillIds });
+
+export const createSkill = (name: string, description?: string) =>
+  invoke<CreateSkillResult>("create_skill", {
+    name,
+    description: description?.trim() || null,
+  });
 
 export const installLocal = (sourcePath: string, name?: string) =>
   invoke<InstallLocalResult>("install_local", { sourcePath, name: name || null });

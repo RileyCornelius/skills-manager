@@ -10,6 +10,7 @@ import {
   Folder,
   Home,
   ArrowRight,
+  Plus,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { skillPath } from "../lib/skillRoutes";
@@ -153,6 +154,13 @@ export function CommandPalette() {
         label: t("sidebar.mySkills"),
         icon: <Layers className="h-3.5 w-3.5" />,
         run: () => navigate("/my-skills"),
+      },
+      {
+        id: "action:new-skill",
+        kind: "action",
+        label: t("commandPalette.newSkill"),
+        icon: <Plus className="h-3.5 w-3.5" />,
+        run: () => navigate("/install?tab=create"),
       },
       {
         id: "action:install",

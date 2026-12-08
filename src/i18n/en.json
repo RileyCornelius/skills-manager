@@ -65,6 +65,7 @@
     "presets": "Presets",
     "projects": "Projects",
     "actions": "Actions",
+    "newSkill": "New Skill",
     "scanImport": "Scan & import local skills",
     "hints": {
       "navigate": "navigate",
@@ -80,6 +81,7 @@
     "connectedAgents": "Connected Agents",
     "synced": "Synced",
     "notSynced": "Not synced",
+    "createSkill": "Create New Skill",
     "scanImport": "Scan & Import Local Skills",
     "installNew": "Install New Skills",
     "recentActivity": "Recent Activity"
@@ -270,7 +272,7 @@
     "deleted": "deleted",
     "viewDoc": "View docs",
     "noSkills": "No skills to display",
-    "addFirst": "Click \"Install Skills\" to add skills into the central library",
+    "addFirst": "Create a new skill from scratch or install skills into the central library",
     "noMatch": "No skills match the current search or filter",
     "clearFilters": "Clear filters",
     "noPreset": "No preset is currently available",
@@ -524,6 +526,22 @@
     "browseMarket": "Leaderboard",
     "localInstall": "Local Install",
     "gitInstall": "Git Install",
+    "createTab": "Create New",
+    "create": {
+      "title": "Create a New Skill",
+      "description": "Creates a folder with SKILL.md in your central library and opens it directly in the editor.",
+      "nameLabel": "Skill Name",
+      "namePlaceholder": "e.g. code-review",
+      "descriptionLabel": "Description (optional)",
+      "descriptionPlaceholder": "Briefly describe when agents should use this skill...",
+      "submit": "Create & Open Editor",
+      "created": "Created \"{{name}}\"",
+      "errors": {
+        "leadingDot": "Skill name cannot start with a dot.",
+        "separator": "Skill name cannot contain / or \\.",
+        "duplicate": "A skill with this name already exists."
+      }
+    },
     "hot": "Hot",
     "trending": "Trending",
     "all": "All Time",

@@ -1753,6 +1753,24 @@ export function MySkills() {
           <p className="text-[13px] text-muted">
             {skills.length === 0 ? t("mySkills.addFirst") : t("mySkills.noMatch")}
           </p>
+          {skills.length === 0 && (
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate("/install?tab=create")}
+                className="app-button-primary"
+              >
+                {t("install.createTab")}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/install")}
+                className="app-button-secondary"
+              >
+                {t("sidebar.installSkills")}
+              </button>
+            </div>
+          )}
           {hasActiveFilters && (
             <button onClick={clearFilters} className="app-button-secondary mt-4">
               {t("mySkills.clearFilters")}

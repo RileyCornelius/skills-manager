@@ -22,6 +22,7 @@ import {
   MoreHorizontal,
   Pencil,
   Calendar,
+  FilePlus2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -35,6 +36,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
 import { StatusBanner } from "../components/StatusBanner";
+import { CreateSkillForm } from "../components/CreateSkillForm";
 import { getErrorMessage, getErrorKind } from "../lib/error";
 
 const MARKET_PAGE_SIZE = 24;
@@ -51,7 +53,7 @@ export function InstallSkills() {
   const { refreshPresets, refreshManagedSkills, managedSkills } = useApp();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<"market" | "local" | "git">("market");
+  const [activeTab, setActiveTab] = useState<"market" | "local" | "git" | "create">("market");
   const [marketTab, setMarketTab] = useState<"hot" | "trending" | "alltime">("alltime");
   const [marketQuery, setMarketQuery] = useState("");
   const [marketSourceFilter, setMarketSourceFilter] = useState("all");
@@ -182,12 +184,12 @@ export function InstallSkills() {
 
   useEffect(() => {
     const tab = searchParams.get("tab");
-    if (tab === "market" || tab === "local" || tab === "git") {
+    if (tab === "market" || tab === "local" || tab === "git" || tab === "create") {
       setActiveTab(tab);
     }
   }, [searchParams]);
 
-  const switchTab = (tab: "market" | "local" | "git") => {
+  const switchTab = (tab: "market" | "local" | "git" | "create") => {
     setActiveTab(tab);
     setSearchParams({ tab });
   };
@@ -722,6 +724,13 @@ export function InstallSkills() {
       ?.scrollIntoView({ block: "nearest" });
   }, [sourceFocusedIndex]);
 
+  const handleCreateSkill = async (name: string, description?: string) => {
+    const created = await api.createSkill(name, description);
+    await refreshManagedSkills();
+    toast.success(t("install.create.created", { name: created.name }));
+    navigate(skillPath(created.skill_id));
+  };
+
   return (
     <div className="app-page gap-4">
       <div className="app-page-header border-b-0 pb-0">
@@ -731,6 +740,7 @@ export function InstallSkills() {
             { id: "market" as const, label: t("install.browseMarket"), icon: Box },
             { id: "local" as const, label: t("install.localInstall"), icon: UploadCloud },
             { id: "git" as const, label: t("install.gitInstall"), icon: Github },
+            { id: "create" as const, label: t("install.createTab"), icon: FilePlus2 },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1511,6 +1521,15 @@ export function InstallSkills() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {activeTab === "create" && (
+        <div className="animate-in fade-in duration-300">
+          <CreateSkillForm
+            existingNames={managedSkills.map((s) => s.name)}
+            onCreate={handleCreateSkill}
+          />
         </div>
       )}
 
