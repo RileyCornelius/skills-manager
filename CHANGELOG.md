@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.46.0] - 2026-12-08
+
+### Release Overview
+- Create new skills directly in the app, edit skill documents in a full Markdown workbench with dedicated detail pages, curate per-agent preset choices with reapply tracking, and navigate a redesigned neutral UI with Geist typography.
+
+### User-facing
+- **Create new skills in the app** — Add a Create Skill tab (accessible from Dashboard, My Skills, and the command palette) that scaffolds a new library skill and `SKILL.md` with name validation and optional description.
+- **Markdown document workbench & skill detail pages** — Open any skill in a full detail page with a searchable skill rail, file navigation, keyboard shortcuts, rich and source Markdown editors, editable frontmatter, change diffs with discard support, and source preservation for untouched Markdown blocks.
+- **Per-agent preset curation and apply tracking** — Save per-agent choices on presets, deploy them on apply, and see when a preset needs reapplying after membership or agent changes.
+- **Neutral UI refresh and streamlined Library filters** — Restyle the app with a neutral monochrome palette and bundled Geist / Geist Mono typography, move Library filters into compact Source and Tags menus with removable filter chips, and drop redundant status dots from skill cards.
+- **Disk reconciliation, custom agent icons, and sync fixes** — Adopt and reconcile skills copied directly to disk, pick icons for custom agents, convert existing global deployments when the sync mode changes, deploy Antigravity skills as copies where links are ignored, and keep auto-backup and sync from failing on line-ending-only diffs.
+
+### Developer & Governance
+- Add checked skill document reads and saves (1 MiB read limit, workspace path protection, and conflict checks when files change on disk).
+- Update release workflow and updater endpoints to build Windows x64, Linux x64, and Linux ARM64 artifacts and CLI binaries for `RileyCornelius/skills-manager`.
+- Remove Chinese changelog support, auto-select an OS-compatible Rust toolchain in local scripts, and handle Windows CRLF line endings in `scripts/prepare-release.mjs`.
 ## [1.45.0] - 2026-11-14
 
 ### Release Overview
